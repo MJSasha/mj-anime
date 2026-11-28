@@ -1,25 +1,28 @@
-<p align="center"><img src="docs/images/banner.svg" alt="MJAnime — аниме на большом экране" width="100%"></p>
+# MJAnime
+
+<p align="center"><img src="docs/images/banner.svg" alt="MJAnime — Аниме на большом экране" width="100%"></p>
 
 <p align="center">
-  <a href="https://github.com/MJSasha/mj-anime/actions/workflows/ci.yml"><img src="https://github.com/MJSasha/mj-anime/actions/workflows/ci.yml/badge.svg" alt="Checks"></a>
-  <a href="https://github.com/MJSasha/mj-anime/releases/latest"><img src="https://img.shields.io/github/v/release/MJSasha/mj-anime?label=APK&amp;color=ffc46a" alt="Latest APK"></a>
-  <img src="https://img.shields.io/badge/Android_TV-7.0%2B-ffc46a?logo=android&amp;logoColor=ffc46a" alt="Android TV 7.0+">
-  <img src="https://img.shields.io/badge/Flutter-3.50.0-8bd9ff?logo=flutter" alt="Flutter 3.50.0">
+  <a href="https://github.com/MJSasha/mj-anime/releases/latest"><img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-APK-FFBE55?style=for-the-badge&amp;logo=android&amp;logoColor=161622" alt="Скачать APK с GitHub Releases"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/MJSasha/mj-anime/releases/latest"><b>Скачать APK</b></a> ·
-  <a href="#возможности">Возможности</a> ·
-  <a href="#сборка">Сборка</a> ·
-  <a href="docs/TESTING.md">Тестирование</a> ·
-  <a href="AGENTS.md">Для AI-агентов</a>
+  <img src="https://img.shields.io/github/v/release/MJSasha/mj-anime?label=%D0%92%D0%B5%D1%80%D1%81%D0%B8%D1%8F&amp;color=303344" alt="Версия последнего стабильного релиза">
+  <img src="https://img.shields.io/badge/Android_TV_7.0%2B-FF7768" alt="Android TV 7.0+">
+  <a href="https://github.com/MJSasha/mj-anime/actions/workflows/ci.yml"><img src="https://github.com/MJSasha/mj-anime/actions/workflows/ci.yml/badge.svg" alt="Статус проверок"></a>
 </p>
 
-**MJAnime** — приложение для просмотра аниме на Android TV и проекторах Full HD.
-Крупные карточки, история с продолжением и плеер, которым удобно управлять обычным пультом.
-Оформление — из одной семьи с [MJReader](https://github.com/MJSasha/mj-reader).
+<p align="center">
+  <a href="#как-выглядит">Скриншоты</a> · <a href="#возможности">Возможности</a> · <a href="#установка-и-обновления">Установка</a> · <a href="#сборка">Сборка</a> · <a href="docs/TESTING.md">Документация</a>
+</p>
 
-*Anime client for Android TV, with remote navigation, watch history and optional Anime4K image processing. Flutter, Kotlin and Media3; ARMv7 / ARM64.*
+Аниме на Android TV с управлением пультом и продолжением просмотра.
+
+| Главное | Что можно делать |
+| --- | --- |
+| **Каталог** | Поиск, карусели, связанные сезоны и выбор озвучки. |
+| **Продолжение** | История и переход к нужной серии со страницы тайтла. |
+| **Плеер** | Перемотка пультом, пропуск опенингов и обработка Anime4K. |
 
 ## Как выглядит
 
@@ -38,6 +41,9 @@
 
 ## Возможности
 
+<details>
+<summary><b>Полный список</b></summary>
+
 | Область | Что умеет |
 | --- | --- |
 | **Каталог** | Главная с баннером, карусели, поиск, фильтры, рекомендации |
@@ -49,6 +55,8 @@
 | **Обновления** | GitHub Releases, фоновая проверка раз в сутки, загрузка и системная установка |
 
 Обработка изображения выключена по умолчанию. Производительность CNN зависит от GPU устройства; проверка эмулятором не доказывает плавность на конкретном проекторе.
+
+</details>
 
 ## Установка и обновления
 
@@ -83,3 +91,7 @@ Push и PR запускают Checks. Тег `v<версия>` запускае�
 - [Дизайн семейства MJ](docs/MJANIME-DESIGN.md), [разработка](docs/DEVELOPMENT.md)
 
 Ключи подписи, токены, аккаунты, APK и кеши не хранятся в Git.
+
+## Семейство MJ
+
+<a href="https://github.com/MJSasha/mj-watch">MJWatch</a> · <a href="https://github.com/MJSasha/mj-reader">MJReader</a>
