@@ -17,6 +17,7 @@ import 'anime_upscale.dart';
 import 'local_video_check.dart';
 import 'cinema.dart';
 import 'updates.dart';
+import 'skip_settings.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1145,16 +1146,8 @@ class _ShellState extends State<Shell> {
               setState(() {});
             },
           ),
-          TvSettingToggle(
-            title: const Text('Пропускать опенинги и эндинги'),
-            subtitle: const Text('По меткам, доступным для конкретной серии'),
-            value:
-                widget.session.prefs.getBool('autoSkipOpeningEnding') ?? false,
-            onChanged: (v) async {
-              await widget.session.prefs.setBool('autoSkipOpeningEnding', v);
-              setState(() {});
-            },
-          ),
+          const SizedBox(height: 12),
+          SkipSettings(prefs: widget.session.prefs),
           const SizedBox(height: 12),
           const Text('Шаг перемотки', style: TextStyle(fontSize: 18)),
           const SizedBox(height: 12),

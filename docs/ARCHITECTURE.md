@@ -25,7 +25,8 @@ PlayerScreen → video_player → локальный video_player_android → Me
 | Тема, общие кнопки, карточки, фокус | `lib/ui.dart` | `tv_ui_test`, `full_tv_fixes_test` |
 | Аниме, номера, голоса, сезоны | `lib/details.dart` | `cinema_test`, `remote_navigation_test` |
 | Жизненный цикл видео/прогресс/ошибки/панели | `lib/player.dart` | `remote_navigation_test` |
-| Пульт, шкала, transport UI, опенинг/конец | `lib/tv_playback.dart` | `remote_navigation_test`, `audit_fixes_test` |
+| Пульт, шкала, transport UI | `lib/tv_playback.dart` | `remote_navigation_test`, `audit_fixes_test` |
+| Таймкоды, отсчёт и настройки пропуска | `lib/skip_segments.dart`, `lib/skip_db.dart`, `lib/skip_settings.dart` | `remote_navigation_test` |
 | HTTP, JSON, Session, история | `lib/api.dart` | `widget_test`, `cinema_test`, `auth_test` |
 | Вход и нативный MethodChannel | `lib/auth.dart`, `android/app/src/main/kotlin/dev/independent/animetka_tv/MainActivity.kt` | `auth_test`, `full_tv_fixes_test` |
 | Профиль, фильтры | `lib/account.dart`, `lib/filters.dart` | `full_tv_fixes_test` |
@@ -46,6 +47,12 @@ PlayerScreen → video_player → локальный video_player_android → Me
 - Media3 READY может прийти с неизвестным размером: нельзя отправлять Flutter `initialized(0,0)`. Действительная GPU-текстура при нулевой площади виджета выглядит как чёрный экран.
 - Обработанную Surface нужно получать после resize и привязывать заново. CNN feature maps — signed FP16 и NEAREST sampling; отрицательные признаки не обрезать.
 - Off не подключает effects; native 1080p не нуждается в CNN x2, HDR обходит обработку. Фактический fallback виден в статусе, его нельзя выдавать за CNN.
+
+## Пропуск фрагментов
+
+Плеер использует корректные метки `skipdata` текущего плейлиста. Если их нет, после получения длительности он сопоставляет Shikimori ID с IMDb и нумерацией TMDB по справочнику [Fribb anime-lists](https://github.com/Fribb/anime-lists), затем запрашивает метки для конкретной серии и длительности. Для неоднозначного сопоставления резервные метки не применяются. Публичные запросы выполняются без токена Animetka. Источник резервных таймкодов — [SkipDB, ODbL 1.0](https://skipdb.tv/license).
+
+Параметры «Пропуск фрагментов» доступны в настройках просмотра и в разделе «Видео» плеера. При первом запуске отсчёт начинается за пять секунд до метки и длится пять секунд. Ранее включённый автопропуск сохраняется как немедленный пропуск по метке, а выключенный остаётся выключенным.
 
 ## Данные и ресурсы
 

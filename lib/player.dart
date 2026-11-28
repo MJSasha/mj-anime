@@ -10,6 +10,9 @@ import 'cast.dart';
 import 'ui.dart';
 import 'tv_playback.dart';
 import 'anime_upscale.dart';
+import 'skip_db.dart';
+import 'skip_segments.dart';
+import 'skip_settings.dart';
 
 class PlayerScreen extends StatefulWidget {
   final Session session;
@@ -48,45 +51,28 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
   String? error;
   bool sourceMissing = false;
   final recoveryFocus = FocusNode(debugLabel: 'Player recovery');
-  bool get promptVisible {
-    final c = controller;
-    if (error != null ||
-        panelOpen ||
-        scrubbing ||
-        c == null ||
-        !c.value.isInitialized ||
-        index >= episodes.length) {
-      return false;
-    }
-    return (nextStarted != null && !nextDismissed && hasNext) ||
-        (!openingDismissed &&
-            openingSkipTarget(
-                  episodes[index],
-                  c.value.position,
-                  c.value.duration,
-                ) !=
-                null);
-  }
-
-  void focusPrompt() {
-    if (promptVisible) promptActionFocus.requestFocus();
-  }
+  bool get promptBlocked => loading || error != null || panelOpen || scrubbing;
+  bool get nextPrompt => nextStarted != null && !nextDismissed && hasNext;
+  Object? get activePrompt => promptBlocked
+      ? null
+      : skip.offer?.segment.kind ?? (nextPrompt ? 'next' : null);
+  bool get promptVisible => activePrompt != null;
 
   void syncPromptFocus() {
-    final visible =
-        promptVisible &&
-        (nextStarted != null ||
-            !(widget.session.prefs.getBool('autoSkipOpeningEnding') ?? false));
-    if (visible && !promptWasVisible) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted &&
-            promptVisible &&
-            ModalRoute.of(context)?.isCurrent == true) {
-          focusPrompt();
-        }
-      });
+    final prompt = activePrompt;
+    if (prompt == lastPrompt) return;
+    lastPrompt = prompt;
+    if (prompt == null) {
+      if (promptFocused && !promptBlocked) restorePlaybackFocus();
+      return;
     }
-    promptWasVisible = visible;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          activePrompt == prompt &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        promptActionFocus.requestFocus();
+      }
+    });
   }
 
   void remoteBack() {
@@ -122,8 +108,14 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
   int epoch = 0, lastSaved = 0, played = 0;
   List<Json> episodes = [];
   int? nextStarted;
-  bool nextDismissed = false, openingDismissed = false, hadOpening = false;
-  bool promptWasVisible = false, savedOnExit = false;
+  static final skipDb = SkipDb();
+  SegmentSkipState skip = SegmentSkipState();
+  List<SkipSegment> segments = const [];
+  bool markedTail = false;
+  int skipNowMs = 0;
+  Timer? skipTimer;
+  bool nextDismissed = false, savedOnExit = false;
+  Object? lastPrompt;
   final promptActionFocus = FocusNode(debugLabel: 'Episode prompt action');
   final promptDismissFocus = FocusNode(debugLabel: 'Episode prompt dismiss');
   void promptFocusChanged() {
@@ -145,12 +137,13 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
 
   void dismissPrompt() {
     setState(() {
-      if (nextStarted != null) {
+      if (skip.offer != null) {
+        skip.dismiss();
+      } else {
         nextDismissed = true;
         nextStarted = null;
-      } else {
-        openingDismissed = true;
       }
+      lastPrompt = null;
     });
     restorePlaybackFocus();
   }
@@ -188,6 +181,10 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
     castSubscription = widget.cast?.events.stream.listen(applyRemote);
     VideoUpscale.failure.addListener(upscaleFailure);
     open(resume: true);
+    skipTimer = Timer.periodic(const Duration(milliseconds: 250), (timer) {
+      skipNowMs = timer.tick * 250;
+      updateSkip();
+    });
     heartbeat = Timer.periodic(const Duration(seconds: 15), (_) => save());
   }
 
@@ -206,6 +203,7 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     keepAwake(false);
     heartbeat?.cancel();
+    skipTimer?.cancel();
     hide?.cancel();
     final c = controller;
     controller = null;
@@ -268,7 +266,11 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
       loading = true;
       error = null;
       sourceMissing = false;
-      promptWasVisible = false;
+      lastPrompt = null;
+      nextStarted = null;
+      segments = const [];
+      markedTail = false;
+      skip = SegmentSkipState();
     });
     VideoPlayerController? pending;
     bool processingAttempt = false;
@@ -333,6 +335,7 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
       if (widget.isVideoCheck) await c.setLooping(true);
       pending = null;
       controller = c;
+      segments = episodeSegments(ep, c.value.duration.inMilliseconds);
       c.addListener(tick);
       int start = position ?? (resume ? widget.startPosition : null) ?? 0;
       if (resume && (widget.session.prefs.getBool('resume') ?? true)) {
@@ -369,7 +372,11 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
         await c.play();
       }
       widget.cast?.ready();
-      if (mounted) setState(() => loading = false);
+      if (!mounted || seq != epoch) return;
+      setState(() => loading = false);
+      if (segments.isEmpty && !widget.isVideoCheck) {
+        unawaited(loadFallbackSegments(c, seq));
+      }
       showControls();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && seq == epoch && !panelOpen) {
@@ -431,6 +438,61 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> loadFallbackSegments(VideoPlayerController c, int seq) async {
+    final found = await skipDb.load(
+      widget.anime,
+      index + 1,
+      c.value.duration.inMilliseconds,
+    );
+    if (!mounted || seq != epoch || controller != c || found.isEmpty) return;
+    setState(() {
+      segments = found;
+      markedTail = found.any(
+        (s) => s.kind == SegmentKind.outro || s.kind == SegmentKind.preview,
+      );
+      if (markedTail) nextStarted = null;
+    });
+    tick();
+  }
+
+  void updateSkip() {
+    final c = controller;
+    if (c == null || segments.isEmpty || !c.value.isInitialized) return;
+    final value = c.value;
+    final previous = skip.offer;
+    final playing = value.isPlaying && !value.isBuffering;
+    final offer = skip.update(
+      segments: segments,
+      positionMs: value.position.inMilliseconds,
+      nowMs: skipNowMs,
+      playing: playing,
+      blocked: promptBlocked,
+      prefs: widget.session.prefs,
+    );
+    if (offer?.seconds == 0 && playing) {
+      performSkip(c, automatic: true);
+    } else if (offer != previous) {
+      syncPromptFocus();
+      setState(() {});
+    }
+  }
+
+  void performSkip(VideoPlayerController c, {bool automatic = false}) {
+    if (promptBlocked || c != controller) return;
+    final target = skip.takeTarget(c.value.position.inMilliseconds);
+    if (target == null) return;
+    if (target.kind == SegmentKind.outro &&
+        hasNext &&
+        (!automatic || autoNext)) {
+      advanceEpisode();
+    } else {
+      c.seekTo(Duration(milliseconds: target.endMs));
+    }
+    if (promptFocused) restorePlaybackFocus();
+    setState(() {});
+    syncPromptFocus();
+  }
+
   void tick() {
     final c = controller;
     if (c == null || !mounted) return;
@@ -451,37 +513,35 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
       lastSaved = c.value.position.inSeconds;
       played++;
     }
-    if (c.value.isInitialized && c.value.duration > Duration.zero) {
+    if (c.value.isInitialized && c.value.duration > Duration.zero && !loading) {
+      updateSkip();
       final value = c.value;
-      final seconds = value.position.inSeconds;
       final inTail =
-          seconds >= nextEpisodeThreshold(episodes[index], value.duration);
-      final opening =
-          openingSkipTarget(episodes[index], value.position, value.duration) !=
-          null;
-      if (!opening && hadOpening) {
-        openingDismissed = false;
-        if (promptFocused && nextStarted == null) restorePlaybackFocus();
-      }
-      hadOpening = opening;
-      if (!inTail || panelOpen || scrubbing) {
+          !markedTail &&
+          value.position.inSeconds >=
+              nextEpisodeThreshold(episodes[index], value.duration);
+      if (!inTail || promptBlocked || skip.offer != null) {
         if (!inTail) nextDismissed = false;
-        if (nextStarted != null) {
-          if (promptFocused) restorePlaybackFocus();
-          setState(() => nextStarted = null);
-        }
+        if (nextStarted != null) setState(() => nextStarted = null);
       } else if (hasNext && !nextDismissed && !advancing) {
         if (nextStarted == null && value.isPlaying) {
           setState(() => nextStarted = value.position.inMilliseconds);
         }
         if (autoNext &&
-            ((nextStarted != null &&
-                    value.isPlaying &&
-                    value.position.inMilliseconds - nextStarted! >= 10000) ||
-                value.position >= value.duration)) {
+            nextStarted != null &&
+            value.isPlaying &&
+            value.position.inMilliseconds - nextStarted! >= 10000) {
           advanceEpisode();
           return;
         }
+      }
+      if (hasNext &&
+          autoNext &&
+          !nextDismissed &&
+          !promptBlocked &&
+          value.position >= value.duration) {
+        advanceEpisode();
+        return;
       }
     }
     widget.cast?.position(
@@ -489,22 +549,6 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
       !c.value.isPlaying,
       c.value.playbackSpeed,
     );
-    if (widget.session.prefs.getBool('autoSkipOpeningEnding') ?? false) {
-      final skip = object(episodes[index]['skipdata']);
-      for (final part in ['opening', 'ending']) {
-        if (part == 'ending' && hasNext) continue;
-        final span = object(skip[part]);
-        final start = number(span['start'], -1),
-            stop = number(span['stop'], -1);
-        if (start >= 0 &&
-            stop > start &&
-            c.value.position.inSeconds >= start &&
-            c.value.position.inSeconds < stop) {
-          c.seekTo(Duration(seconds: stop));
-          break;
-        }
-      }
-    }
     syncPromptFocus();
     // Position changes rebuild only the controls via ValueListenableBuilder.
   }
@@ -559,6 +603,7 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
       final seconds = double.tryParse('${state['position_seconds']}');
       if (seconds != null &&
           (seconds * 1000 - c.value.position.inMilliseconds).abs() > 800) {
+        skip.discontinuity();
         await c.seekTo(Duration(milliseconds: (seconds * 1000).round()));
       }
       final rate = double.tryParse('${state['playback_rate']}');
@@ -628,8 +673,6 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
     index = i;
     nextStarted = null;
     nextDismissed = false;
-    openingDismissed = false;
-    hadOpening = false;
     await open();
   }
 
@@ -653,6 +696,7 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
   void seek(int seconds, {bool reveal = true}) {
     final c = controller;
     if (c == null) return;
+    skip.discontinuity();
     c.seekTo(
       Duration(
         seconds: (c.value.position.inSeconds + seconds).clamp(
@@ -924,13 +968,9 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
   }
 
   Widget episodePrompt(VideoPlayerController c, VideoPlayerValue value) {
-    final skip = index < episodes.length && !openingDismissed
-        ? openingSkipTarget(episodes[index], value.position, value.duration)
-        : null;
-    final next = nextStarted != null && !nextDismissed && hasNext;
-    if (panelOpen || scrubbing || error != null || (skip == null && !next)) {
-      return const SizedBox.shrink();
-    }
+    if (!promptVisible) return const SizedBox.shrink();
+    final offer = skip.offer;
+    final next = offer == null && nextPrompt;
     final remaining = next && autoNext
         ? ((10000 - (value.position.inMilliseconds - nextStarted!)).clamp(
                     0,
@@ -940,18 +980,15 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
               .ceil()
         : null;
     return Positioned(
-      right: 42,
-      bottom: controls ? 285 : 42,
+      right: offer == null ? 42 : 28,
+      bottom: controls ? 285 : (offer == null ? 42 : 28),
       child: TvEpisodePrompt(
         nextEpisode: next ? index + 2 : null,
-        seconds: remaining,
+        seconds: offer == null ? remaining : offer.seconds,
+        skipAction: offer?.segment.kind.action,
         actionFocus: promptActionFocus,
         dismissFocus: promptDismissFocus,
-        onAction: next
-            ? advanceEpisode
-            : () {
-                if (skip != null) c.seekTo(skip);
-              },
+        onAction: next ? advanceEpisode : () => performSkip(c),
         onDismiss: dismissPrompt,
         onHiddenUp: controls ? null : () => showControls(top: true),
         onHiddenSeek: controls
@@ -981,6 +1018,7 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
         playing: value?.isPlaying ?? false,
         ready: value?.isInitialized == true,
         seekKey: seekKey,
+        segments: segments,
         initialFocusBack: focusTopOnShow,
         onBack: () => Navigator.pop(context),
         onHide: hideControls,
@@ -993,12 +1031,14 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
         onPanel: (tab) => panel(tab),
         onUpscale: upscalePanel,
         onSeek: (position) {
+          skip.discontinuity();
           c?.seekTo(position);
           showControls();
         },
         onScrub: (active) {
           if (mounted) setState(() => scrubbing = active);
           if (active) {
+            skip.pauseCountdown();
             hide?.cancel();
           } else {
             showControls();
@@ -1030,7 +1070,8 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
 
   Future<void> upscalePanel() async {
     if (panelOpen) return;
-    panelOpen = true;
+    setState(() => panelOpen = true);
+    skip.pauseCountdown();
     showControls();
     hide?.cancel();
     await showDialog<void>(
@@ -1081,8 +1122,9 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
         ),
       ),
     );
-    panelOpen = false;
     if (!mounted) return;
+    setState(() => panelOpen = false);
+    tick();
     showControls();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) controlsKey.currentState?.focusUpscale();
@@ -1091,7 +1133,8 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
 
   Future<void> panel([int selectedTab = 2]) async {
     if (panelOpen) return;
-    panelOpen = true;
+    setState(() => panelOpen = true);
+    skip.pauseCountdown();
     final opener = selectedTab;
     final panelScroll = ScrollController(
       initialScrollOffset: selectedTab == 0
@@ -1259,6 +1302,8 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
                                 ),
                               ),
                             if (selectedTab == 2) ...[
+                              SkipSettings(prefs: widget.session.prefs),
+                              const SizedBox(height: 20),
                               const Text(
                                 'Качество видео',
                                 style: TextStyle(fontSize: 21),
@@ -1357,8 +1402,9 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
       ),
     );
     panelScroll.dispose();
-    panelOpen = false;
     if (mounted) {
+      setState(() => panelOpen = false);
+      tick();
       showControls();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;

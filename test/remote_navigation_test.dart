@@ -10,6 +10,8 @@ import 'package:animetka_tv/filters.dart';
 import 'package:animetka_tv/main.dart';
 import 'package:animetka_tv/ui.dart';
 import 'package:animetka_tv/player.dart';
+import 'package:animetka_tv/skip_db.dart';
+import 'package:animetka_tv/skip_segments.dart';
 import 'package:animetka_tv/tv_playback.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -106,22 +108,25 @@ class OfflineVideo extends VideoPlayerPlatform {
 
 class OfflineHttp extends HttpOverrides {
   final urls = <String>[];
+  final responses = <String, Object>{};
   @override
-  HttpClient createHttpClient(SecurityContext? context) => StubClient(urls);
+  HttpClient createHttpClient(SecurityContext? context) =>
+      StubClient(urls, responses);
 }
 
 class StubClient extends Fake implements HttpClient {
   final List<String> urls;
-  StubClient(this.urls);
+  final Map<String, Object> responses;
+  StubClient(this.urls, this.responses);
   @override
   set connectionTimeout(Duration? value) {}
   @override
   Future<HttpClientRequest> getUrl(Uri url) async {
-    if (url.host != 'example.invalid') {
+    if (url.host != 'example.invalid' && !responses.containsKey(url.host)) {
       throw StateError('Unexpected network attempt: $url');
     }
     urls.add('$url');
-    return StubRequest();
+    return StubRequest(responses[url.host]);
   }
 
   @override
@@ -129,13 +134,15 @@ class StubClient extends Fake implements HttpClient {
 }
 
 class StubRequest extends Fake implements HttpClientRequest {
+  final Object? body;
+  StubRequest(this.body);
   @override
   HttpHeaders get headers => StubHeaders();
   @override
   set followRedirects(bool value) {}
   @override
   Future<HttpClientResponse> close() async {
-    return StubResponse();
+    return StubResponse(body);
   }
 }
 
@@ -147,6 +154,8 @@ class StubHeaders extends Fake implements HttpHeaders {
 }
 
 class StubResponse extends Stream<List<int>> implements HttpClientResponse {
+  final Object? body;
+  StubResponse(this.body);
   @override
   int get statusCode => 200;
   @override
@@ -157,7 +166,14 @@ class StubResponse extends Stream<List<int>> implements HttpClientResponse {
     Function? onError,
     void Function()? onDone,
     bool? cancelOnError,
-  }) => StubSubscription();
+  }) => body == null
+      ? StubSubscription()
+      : Stream.value(utf8.encode(jsonEncode(body))).listen(
+          onData,
+          onError: onError,
+          onDone: onDone,
+          cancelOnError: cancelOnError,
+        );
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -242,12 +258,14 @@ class NavigationApi extends Api {
 void main() {
   late OfflineVideo video;
   late NavigationApi api;
+  late OfflineHttp http;
   late Session session;
   final native = <String>[];
   final upscaleCalls = <String>[];
   var rejectUpscale = false;
   setUp(() async {
-    HttpOverrides.global = OfflineHttp();
+    http = OfflineHttp();
+    HttpOverrides.global = http;
     video = OfflineVideo();
     VideoPlayerPlatform.instance = video;
     SharedPreferences.setMockInitialValues({'guest': true});
@@ -655,26 +673,21 @@ void main() {
       };
       await launchPlayer(tester);
       await position(tester, 40);
-      expect(find.text('Пропустить опенинг'), findsOneWidget);
+      expect(find.byTooltip('Пропустить опенинг'), findsOneWidget);
       await press(tester, LogicalKeyboardKey.mediaPlayPause);
       expect(video.playing[0], false);
-      await focusText(tester, 'Пропустить опенинг');
-      final promptButton = find.widgetWithText(TvButton, 'Пропустить опенинг');
-      final box = tester.widget<AnimatedContainer>(
-        find
-            .descendant(
-              of: promptButton,
-              matching: find.byType(AnimatedContainer),
-            )
-            .first,
+      final button = tester.widget<IconButton>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is IconButton && widget.tooltip == 'Пропустить опенинг',
+        ),
       );
-      final decoration = box.decoration! as BoxDecoration;
-      expect(decoration.gradient, primaryGradient);
-      expect(decoration.boxShadow!.single.color, darkFocus);
+      expect(button.focusNode!.hasFocus, true);
+      expect(button.style!.side!.resolve({WidgetState.focused})!.color, accent);
       await press(tester, LogicalKeyboardKey.select);
       expect(video.positions[0], const Duration(seconds: 110));
       expect(video.playing[0], false);
-      expect(find.text('Пропустить опенинг'), findsNothing);
+      expect(find.byTooltip('Пропустить опенинг'), findsNothing);
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'Play pause');
       await cleanup(tester);
     },
@@ -684,7 +697,7 @@ void main() {
     (tester) async {
       await launchPlayer(tester);
       await position(tester, 40);
-      expect(find.text('Пропустить опенинг'), findsNothing);
+      expect(find.byTooltip('Пропустить опенинг'), findsNothing);
       await cleanup(tester);
       api.skipdata = {
         'opening': {'start': 30, 'stop': 110},
@@ -696,13 +709,143 @@ void main() {
         video.positions[video.streams.length - 1],
         const Duration(seconds: 110),
       );
-      expect(find.text('Пропустить опенинг'), findsNothing);
+      expect(find.byTooltip('Пропустить опенинг'), findsNothing);
       await cleanup(tester);
     },
   );
+  test(
+    'SkipDB uses mapped TMDB season and episode offset; checks stream match',
+    () async {
+      http.responses['raw.githubusercontent.com'] = [
+        {
+          'mal_id': 38524,
+          'imdb_id': ['tt2560140'],
+          'themoviedb_id': {'tv': 1429},
+          'season': {'tmdb': 3},
+          'episode_offset': {'tmdb': 12},
+        },
+      ];
+      http.responses['api.skipdb.tv'] = {
+        'segments': {
+          'intro': {
+            'start_ms': 30000,
+            'end_ms': 110000,
+            'match': 'shifted',
+            'offset_ms': -15000,
+            'confidence': .7,
+          },
+          'recap': {
+            'start_ms': 0,
+            'end_ms': 10000,
+            'match': 'shifted',
+            'offset_ms': -15001,
+            'confidence': 1,
+          },
+          'outro': {
+            'start_ms': 1300000,
+            'end_ms': 1442000,
+            'match': 'exact',
+            'confidence': .9,
+          },
+          'preview': {
+            'start_ms': 1420000,
+            'end_ms': 1430000,
+            'match': 'exact',
+            'confidence': .9,
+          },
+        },
+      };
+      final result = await SkipDb().load({'shikimori_id': 38524}, 1, 1440000);
+      final query = Uri.parse(http.urls.last).queryParameters;
+      expect(query, {
+        'imdb_id': 'tt2560140',
+        'season': '3',
+        'episode': '13',
+        'duration': '1440',
+      });
+      expect(result, [
+        (kind: SegmentKind.intro, startMs: 30000, endMs: 110000),
+        (kind: SegmentKind.outro, startMs: 1300000, endMs: 1420000),
+        (kind: SegmentKind.preview, startMs: 1420000, endMs: 1430000),
+      ]);
+    },
+  );
+
+  testWidgets(
+    'Fallback skip has countdown and D-pad cancel; playlist marks take priority',
+    (tester) async {
+      api.anime.addAll({'imdb_id': 'tt22248376', 'season_number': 1});
+      http.responses['api.skipdb.tv'] = {
+        'segments': {
+          'recap': {
+            'start_ms': 30000,
+            'end_ms': 50000,
+            'match': 'exact',
+            'confidence': .95,
+          },
+        },
+      };
+      await launchPlayer(tester);
+      await position(tester, 25);
+      final prompt = find.byType(TvEpisodePrompt);
+      expect(tester.widget<TvEpisodePrompt>(prompt).seconds, 5);
+      expect(
+        find.byTooltip('Пропустить «В предыдущих сериях»'),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<TvSeekBar>(find.byType(TvSeekBar)).segments.single.kind,
+        SegmentKind.recap,
+      );
+
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        'Episode prompt dismiss',
+      );
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      await press(tester, LogicalKeyboardKey.mediaPause);
+      final remaining = tester.widget<TvEpisodePrompt>(prompt).seconds;
+      await tester.pump(const Duration(seconds: 8));
+      expect(tester.widget<TvEpisodePrompt>(prompt).seconds, remaining);
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(prompt, findsNothing);
+      await press(tester, LogicalKeyboardKey.mediaPlay);
+      await position(tester, 30);
+      expect(prompt, findsNothing);
+      await position(tester, 60);
+      await position(tester, 30);
+      for (var i = 0; i < 22; i++) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      expect(video.positions[0], const Duration(seconds: 50));
+      expect(
+        http.urls.where((url) => Uri.parse(url).host == 'api.skipdb.tv'),
+        hasLength(1),
+      );
+
+      await cleanup(tester);
+      await session.prefs.setBool('resume', false);
+      api.skipdata = {
+        'opening': {'start': 30, 'stop': 90},
+      };
+      await launchPlayer(tester);
+      await position(tester, 30);
+      expect(find.byTooltip('Пропустить опенинг'), findsOneWidget);
+      expect(find.byTooltip('Пропустить «В предыдущих сериях»'), findsNothing);
+      expect(
+        http.urls.where((url) => Uri.parse(url).host == 'api.skipdb.tv'),
+        hasLength(1),
+      );
+      await cleanup(tester);
+    },
+  );
+
   testWidgets(
     'Next episode countdown advances once near ending and preserves focus',
     (tester) async {
+      await session.prefs.setBool(SegmentKind.outro.preferenceKey, false);
       api.skipdata = {
         'ending': {'start': 1380, 'stop': 1440},
       };
@@ -793,6 +936,7 @@ void main() {
     testWidgets(
       'Bottom Up reaches timeline with ${withOpening ? "opening" : "next episode"} prompt visible',
       (tester) async {
+        await session.prefs.setBool('autoSkipOpeningEnding', false);
         api.skipdata = {
           'opening': {'start': 30, 'stop': 110},
         };
@@ -1304,18 +1448,7 @@ void main() {
         FocusManager.instance.primaryFocus?.debugLabel,
         'Episode prompt action',
       );
-      final promptButton = find.widgetWithText(TvButton, 'Пропустить опенинг');
-      final box = tester.widget<AnimatedContainer>(
-        find
-            .descendant(
-              of: promptButton,
-              matching: find.byType(AnimatedContainer),
-            )
-            .first,
-      );
-      final decoration = box.decoration! as BoxDecoration;
-      expect(decoration.gradient, primaryGradient);
-      expect(decoration.boxShadow!.single.color, darkFocus);
+      expect(find.byTooltip('Пропустить опенинг'), findsOneWidget);
       await press(tester, LogicalKeyboardKey.select);
       expect(video.positions[0], const Duration(seconds: 110));
       expect(video.playing[0], true);
@@ -1328,6 +1461,47 @@ void main() {
       await press(tester, LogicalKeyboardKey.select);
       expect(video.sources.length, 2);
       expect(video.sources.last, contains('/1/2-'));
+      await cleanup(tester);
+    },
+  );
+
+  testWidgets(
+    'Skip settings store start, countdown and segment filtering from the player',
+    (tester) async {
+      api.skipdata = {
+        'opening': {'start': 30, 'stop': 110},
+      };
+      await launchPlayer(tester);
+      tester
+          .state<TvPlaybackControlsState>(find.byType(TvPlaybackControls))
+          .focusPanel(2);
+      await settle(tester);
+      await press(tester, LogicalKeyboardKey.select);
+      await focusText(tester, 'Пропуск фрагментов');
+      final settingsFocus = FocusManager.instance.primaryFocus;
+      await press(tester, LogicalKeyboardKey.select);
+      final startFocus = FocusManager.instance.primaryFocus;
+      await press(tester, LogicalKeyboardKey.select);
+      await focusText(tester, 'В момент метки');
+      await press(tester, LogicalKeyboardKey.select);
+      expect(FocusManager.instance.primaryFocus, same(startFocus));
+      await focusText(tester, 'Время отсчёта · 5 с');
+      await press(tester, LogicalKeyboardKey.select);
+      await focusText(tester, '10 с');
+      await press(tester, LogicalKeyboardKey.select);
+      await focusText(tester, 'Опенинг');
+      await press(tester, LogicalKeyboardKey.select);
+      expect(readAutoSkip(session.prefs), (
+        start: AutoSkipStart.atMarker,
+        seconds: 10,
+      ));
+      expect(SegmentKind.intro.enabled(session.prefs), false);
+      await rawBack(tester);
+      expect(FocusManager.instance.primaryFocus, same(settingsFocus));
+      await rawBack(tester);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Video panel');
+      await position(tester, 35);
+      expect(find.byTooltip('Пропустить опенинг'), findsNothing);
       await cleanup(tester);
     },
   );

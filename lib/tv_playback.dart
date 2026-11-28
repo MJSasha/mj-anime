@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import 'ui.dart';
+import 'skip_segments.dart';
 import 'api.dart';
 
 String playbackTime(Duration d) {
@@ -14,6 +15,7 @@ String playbackTime(Duration d) {
 /// Remote arrows preview a position; OK commits and Back cancels.
 class TvSeekBar extends StatefulWidget {
   final Duration position, duration;
+  final List<SkipSegment> segments;
   final int step;
   final VoidCallback? onUp, onDown, onToggle;
   final ValueChanged<Duration> onSeek;
@@ -24,6 +26,7 @@ class TvSeekBar extends StatefulWidget {
     required this.duration,
     required this.onSeek,
     required this.onScrub,
+    this.segments = const [],
     this.step = 10,
     this.onUp,
     this.onDown,
@@ -125,7 +128,12 @@ class TvSeekBarState extends State<TvSeekBar> {
         return KeyEventResult.ignored;
       },
       child: Semantics(
-        label: 'Перемотка',
+        label: [
+          'Перемотка',
+          for (final s in widget.segments)
+            '${s.kind.label}, ${playbackTime(Duration(milliseconds: s.startMs))} – '
+                '${playbackTime(Duration(milliseconds: s.endMs))}',
+        ].join('. '),
         value: playbackTime(Duration(milliseconds: value.round())),
         child: Column(
           children: [
@@ -159,14 +167,21 @@ class TvSeekBarState extends State<TvSeekBar> {
                 ),
               ),
               child: ExcludeFocus(
-                child: Slider(
-                  value: value,
-                  max: maximum,
-                  activeColor: accent,
-                  inactiveColor: Colors.white24,
-                  onChangeStart: (_) => widget.onScrub(true),
-                  onChanged: (v) => setState(() => draft = v),
-                  onChangeEnd: (_) => finish(),
+                child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackShape: widget.segments.isEmpty
+                        ? null
+                        : _SegmentTrack(widget.segments, maximum),
+                  ),
+                  child: Slider(
+                    value: value,
+                    max: maximum,
+                    activeColor: accent,
+                    inactiveColor: Colors.white24,
+                    onChangeStart: (_) => widget.onScrub(true),
+                    onChanged: (v) => setState(() => draft = v),
+                    onChangeEnd: (_) => finish(),
+                  ),
                 ),
               ),
             ),
@@ -177,12 +192,68 @@ class TvSeekBarState extends State<TvSeekBar> {
   }
 }
 
+class _SegmentTrack extends RoundedRectSliderTrackShape {
+  final List<SkipSegment> segments;
+  final double durationMs;
+  const _SegmentTrack(this.segments, this.durationMs);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required TextDirection textDirection,
+    required Offset thumbCenter,
+    Offset? secondaryOffset,
+    bool isDiscrete = false,
+    bool isEnabled = false,
+    double additionalActiveTrackHeight = 2,
+  }) {
+    super.paint(
+      context,
+      offset,
+      parentBox: parentBox,
+      sliderTheme: sliderTheme,
+      enableAnimation: enableAnimation,
+      textDirection: textDirection,
+      thumbCenter: thumbCenter,
+      secondaryOffset: secondaryOffset,
+      isDiscrete: isDiscrete,
+      isEnabled: isEnabled,
+      additionalActiveTrackHeight: additionalActiveTrackHeight,
+    );
+    final track = getPreferredRect(
+      parentBox: parentBox,
+      offset: offset,
+      sliderTheme: sliderTheme,
+      isDiscrete: isDiscrete,
+      isEnabled: isEnabled,
+    );
+    final paint = Paint()..color = const Color(0xffef9b88);
+    for (final s in segments) {
+      final marker = Rect.fromLTRB(
+        track.left + track.width * s.startMs / durationMs,
+        track.center.dy - 3,
+        track.left + track.width * s.endMs / durationMs,
+        track.center.dy + 3,
+      );
+      context.canvas.drawRRect(
+        RRect.fromRectAndRadius(marker, const Radius.circular(3)),
+        paint,
+      );
+    }
+  }
+}
+
 /// Playback controls own stable focus nodes; updates never replace focused actions.
 class TvPlaybackControls extends StatefulWidget {
   final String title, quality;
   final int episode, count, step;
   final double speed;
   final Duration position, duration;
+  final List<SkipSegment> segments;
   final bool playing, ready, initialFocusBack;
   final VoidCallback onBack, onToggle, onInteraction;
   final VoidCallback? onPrevious, onNext, onHide, onUpscale;
@@ -210,6 +281,7 @@ class TvPlaybackControls extends StatefulWidget {
     this.onNext,
     this.onHide,
     this.onUpscale,
+    this.segments = const [],
     this.step = 10,
     this.ready = true,
     this.initialFocusBack = false,
@@ -453,6 +525,7 @@ class TvPlaybackControlsState extends State<TvPlaybackControls> {
                 const SizedBox(height: 18),
                 TvSeekBar(
                   key: seek,
+                  segments: widget.segments,
                   position: widget.position,
                   duration: widget.duration,
                   step: widget.step,
@@ -557,24 +630,6 @@ class TvPlaybackControlsState extends State<TvPlaybackControls> {
   );
 }
 
-/// Markers are seconds; absent or invalid markers never invent a skip range.
-Duration? openingSkipTarget(
-  Json episode,
-  Duration position,
-  Duration duration,
-) {
-  final span = object(object(episode['skipdata'])['opening']);
-  final start = number(span['start'], -1), stop = number(span['stop'], -1);
-  if (start < 0 ||
-      stop <= start ||
-      stop > duration.inSeconds ||
-      position.inMilliseconds < start * 1000 ||
-      position.inMilliseconds >= stop * 1000) {
-    return null;
-  }
-  return Duration(seconds: stop);
-}
-
 int nextEpisodeThreshold(Json episode, Duration duration) {
   final ending = object(object(episode['skipdata'])['ending']);
   final start = number(ending['start'], -1);
@@ -586,6 +641,7 @@ int nextEpisodeThreshold(Json episode, Duration duration) {
 
 class TvEpisodePrompt extends StatelessWidget {
   final int? nextEpisode, seconds;
+  final String? skipAction;
   final ValueChanged<int>? onHiddenSeek;
   final VoidCallback? onHiddenUp;
   final VoidCallback onAction, onDismiss, onControls;
@@ -594,6 +650,7 @@ class TvEpisodePrompt extends StatelessWidget {
     super.key,
     this.nextEpisode,
     this.seconds,
+    this.skipAction,
     this.onHiddenSeek,
     this.onHiddenUp,
     required this.onAction,
@@ -633,89 +690,145 @@ class TvEpisodePrompt extends StatelessWidget {
       }
       return KeyEventResult.ignored;
     },
-    child: Container(
-      width: nextEpisode == null ? 355 : 420,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: surface.withValues(alpha: .95),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (nextEpisode != null) ...[
-            const Text(
-              'Следующая серия',
-              style: TextStyle(color: accent, fontSize: 13, letterSpacing: 1),
-            ),
-            const SizedBox(height: 7),
-            Text(
-              'Серия $nextEpisode',
-              style: const TextStyle(
-                color: darkInk,
-                fontSize: 24,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              seconds == null
-                  ? 'Продолжить просмотр?'
-                  : 'Начнётся через $seconds сек',
-              style: const TextStyle(color: muted, fontSize: 15),
-            ),
-            const SizedBox(height: 16),
-          ],
-          if (!actionFocus.hasFocus && !dismissFocus.hasFocus) ...[
-            const Row(
-              children: [
-                Icon(Icons.keyboard_arrow_down_rounded, size: 22, color: muted),
-                SizedBox(width: 6),
-                Text(
-                  'Выбрать действие',
-                  style: TextStyle(fontSize: 16, color: muted),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-          ],
-          Row(
+    child: skipAction == null ? _nextOverlay(context) : _skipOverlay(),
+  );
+
+  Widget _nextOverlay(BuildContext context) => Container(
+    width: 420,
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: surface.withValues(alpha: .95),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Следующая серия',
+          style: TextStyle(color: accent, fontSize: 13, letterSpacing: 1),
+        ),
+        const SizedBox(height: 7),
+        Text(
+          'Серия $nextEpisode',
+          style: const TextStyle(
+            color: darkInk,
+            fontSize: 24,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          seconds == null
+              ? 'Продолжить просмотр?'
+              : 'Начнётся через $seconds сек',
+          style: const TextStyle(color: muted, fontSize: 15),
+        ),
+        const SizedBox(height: 16),
+        if (!actionFocus.hasFocus && !dismissFocus.hasFocus) ...[
+          const Row(
             children: [
-              Expanded(
-                child: TvButton(
-                  focusNode: actionFocus,
-                  onPressed: onAction,
-                  primary: true,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 13,
-                  ),
-                  child: Text(
-                    nextEpisode == null
-                        ? 'Пропустить опенинг'
-                        : 'Смотреть сейчас',
-                    style: const TextStyle(fontSize: 16),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              TvButton(
-                focusNode: dismissFocus,
-                onPressed: onDismiss,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 13,
-                ),
-                child: Text(
-                  nextEpisode == null ? 'Скрыть' : 'Остаться',
-                  style: const TextStyle(fontSize: 15),
-                ),
+              Icon(Icons.keyboard_arrow_down_rounded, size: 22, color: muted),
+              SizedBox(width: 6),
+              Text(
+                'Выбрать действие',
+                style: TextStyle(fontSize: 16, color: muted),
               ),
             ],
           ),
+          const SizedBox(height: 12),
         ],
+        Row(
+          children: [
+            Expanded(
+              child: TvButton(
+                focusNode: actionFocus,
+                onPressed: onAction,
+                primary: true,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 13,
+                ),
+                child: Text(
+                  'Смотреть сейчас',
+                  style: const TextStyle(fontSize: 16),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            TvButton(
+              focusNode: dismissFocus,
+              onPressed: onDismiss,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+              child: Text('Остаться', style: const TextStyle(fontSize: 15)),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _skipOverlay() => Shortcuts(
+    shortcuts: const {
+      SingleActivator(LogicalKeyboardKey.select, includeRepeats: false):
+          ActivateIntent(),
+      SingleActivator(LogicalKeyboardKey.enter, includeRepeats: false):
+          ActivateIntent(),
+    },
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: surface.withValues(alpha: 2 / 3),
+        borderRadius: BorderRadius.circular(48),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _skipButton(
+              actionFocus,
+              Icons.skip_next_outlined,
+              skipAction!,
+              onAction,
+            ),
+            if (seconds != null && seconds! > 0)
+              SizedBox(width: 24, child: Center(child: Text('$seconds'))),
+            _skipButton(
+              dismissFocus,
+              Icons.close,
+              'Отменить пропуск',
+              onDismiss,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _skipButton(
+    FocusNode focus,
+    IconData icon,
+    String label,
+    VoidCallback pressed,
+  ) => IconButton.outlined(
+    tooltip: label,
+    focusNode: focus,
+    onPressed: pressed,
+    icon: Icon(icon),
+    style: ButtonStyle(
+      fixedSize: const WidgetStatePropertyAll(Size.square(48)),
+      foregroundColor: const WidgetStatePropertyAll(darkInk),
+      backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+      side: WidgetStateProperty.resolveWith(
+        (states) => BorderSide(
+          color: states.contains(WidgetState.focused)
+              ? accent
+              : states.contains(WidgetState.hovered)
+              ? darkInk.withValues(alpha: .6)
+              : Colors.transparent,
+        ),
       ),
     ),
   );
