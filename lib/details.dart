@@ -574,7 +574,7 @@ class _DetailsState extends State<DetailsScreen> {
                           favoriteVoices.contains(t['name'])
                               ? Icons.star
                               : Icons.star_border,
-                          color: accent,
+                          color: Theme.of(context).colorScheme.primary,
                         ),
                       ),
                     ],

@@ -5,17 +5,27 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 
-const accent = Color(0xffc7ff68),
-    darkBg = Color(0xff0c0e15),
-    surface = Color(0xff191e29),
-    muted = Color(0xffabb5c5);
+const accent = Color(0xffffc46a),
+    darkFocus = Color(0xffffd47a),
+    darkBg = Color(0xff151622),
+    surface = Color(0xff222331),
+    darkInk = Color(0xfff5f2f0),
+    muted = Color(0xffb8b5c1),
+    actionInk = Color(0xff1a171d);
+const primaryGradient = LinearGradient(
+  colors: [Color(0xffffbe55), Color(0xffff7768)],
+);
+
+Color mjFocusColor(ColorScheme colors) =>
+    colors.brightness == Brightness.light ? const Color(0xff8d4920) : darkFocus;
 
 ThemeData mjTheme({bool light = false}) {
-  final active = light ? const Color(0xff345a05) : accent;
-  final background = light ? const Color(0xfffafaf7) : darkBg;
-  final card = light ? const Color(0xffeaede6) : surface;
-  final ink = light ? const Color(0xff20251f) : const Color(0xfff0f2ec);
-  final secondary = light ? const Color(0xff4d584e) : muted;
+  final active = light ? const Color(0xff8d4920) : accent;
+  final background = light ? const Color(0xfffaf7f4) : darkBg;
+  final card = light ? const Color(0xfff0eae7) : surface;
+  final ink = light ? const Color(0xff241c20) : darkInk;
+  final secondary = light ? const Color(0xff5d5256) : muted;
+  final focus = light ? active : darkFocus;
   return ThemeData(
     useMaterial3: true,
     brightness: light ? Brightness.light : Brightness.dark,
@@ -28,21 +38,34 @@ ThemeData mjTheme({bool light = false}) {
           brightness: light ? Brightness.light : Brightness.dark,
         ).copyWith(
           primary: active,
-          onPrimary: light ? Colors.white : darkBg,
+          onPrimary: light ? Colors.white : actionInk,
+          secondary: active,
+          onSecondary: light ? Colors.white : actionInk,
+          tertiary: active,
+          onTertiary: light ? Colors.white : actionInk,
           onSurface: ink,
           onSurfaceVariant: secondary,
           surface: background,
+          surfaceContainerLowest: background,
           surfaceContainerLow: card,
+          surfaceContainer: card,
           surfaceContainerHigh: light
-              ? const Color(0xffe1e5dc)
-              : const Color(0xff242b39),
+              ? const Color(0xffe9e0dc)
+              : const Color(0xff2b2c3b),
+          surfaceContainerHighest: light
+              ? const Color(0xffe2d7d4)
+              : const Color(0xff343544),
+          outline: light ? const Color(0xff8a7b7f) : const Color(0xff928e9d),
+          outlineVariant: light
+              ? const Color(0xffd4c9cb)
+              : const Color(0xff404151),
         ),
     textTheme: const TextTheme(
       bodyMedium: TextStyle(fontSize: 18, height: 1.35),
       bodyLarge: TextStyle(fontSize: 19),
       titleMedium: TextStyle(fontSize: 20),
     ),
-    focusColor: active.withValues(alpha: .18),
+    focusColor: focus.withValues(alpha: .18),
     hoverColor: active.withValues(alpha: .08),
     sliderTheme: SliderThemeData(
       activeTrackColor: active,
@@ -55,7 +78,7 @@ ThemeData mjTheme({bool light = false}) {
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: active, width: 2),
+        borderSide: BorderSide(color: focus, width: 2),
       ),
     ),
     dialogTheme: DialogThemeData(
@@ -153,9 +176,9 @@ class _TvButtonState extends State<TvButton> {
     final active = colors.primary;
     final isFocused = widget.focusNode?.hasFocus ?? focus;
     final enabled = widget.onPressed != null;
-    final foreground = widget.primary && enabled
-        ? colors.onPrimary
-        : colors.onSurface;
+    final primary = widget.primary && enabled;
+    final focusColor = mjFocusColor(colors);
+    final foreground = primary ? actionInk : colors.onSurface;
     return Focus(
       canRequestFocus: false,
       onKeyEvent: (_, event) =>
@@ -241,21 +264,25 @@ class _TvButtonState extends State<TvButton> {
                 decoration: BoxDecoration(
                   color: !enabled
                       ? colors.surfaceContainerHigh
-                      : widget.primary
-                      ? active
-                      : isFocused
-                      ? active.withValues(alpha: .14)
+                      : primary
+                      ? null
                       : widget.selected
-                      ? active.withValues(alpha: .10)
+                      ? active.withValues(alpha: .18)
+                      : isFocused && widget.subtle
+                      ? colors.surfaceContainerLow
                       : widget.subtle
                       ? Colors.transparent
                       : widget.outlined
                       ? colors.surface
                       : colors.surfaceContainerLow,
+                  gradient: primary ? primaryGradient : null,
                   borderRadius: widget.borderRadius,
+                  boxShadow: isFocused && primary
+                      ? [BoxShadow(color: focusColor, spreadRadius: 2)]
+                      : null,
                   border: Border.all(
                     color: isFocused
-                        ? (widget.primary ? colors.onSurface : active)
+                        ? (primary ? actionInk : focusColor)
                         : widget.outlined
                         ? colors.outlineVariant
                         : Colors.transparent,
@@ -272,8 +299,8 @@ class _TvButtonState extends State<TvButton> {
                     data: IconThemeData(
                       color: !enabled
                           ? colors.onSurfaceVariant
-                          : widget.primary
-                          ? colors.onPrimary
+                          : primary
+                          ? actionInk
                           : (isFocused || widget.selected)
                           ? active
                           : colors.onSurface,
@@ -295,6 +322,7 @@ Widget labelButton(
   VoidCallback? action, {
   bool selected = false,
   bool autofocus = false,
+  bool primary = false,
   IconData? icon,
   FocusNode? focusNode,
 }) => TvButton(
@@ -302,6 +330,7 @@ Widget labelButton(
   onPressed: action,
   selected: selected,
   autofocus: autofocus,
+  primary: primary,
   child: Row(
     mainAxisSize: MainAxisSize.min,
     children: [
@@ -369,9 +398,20 @@ Widget photo(
     url,
     ...fallbacks,
   ].where((s) => s.trim().isNotEmpty).toSet().toList();
-  const empty = ColoredBox(
-    color: surface,
-    child: Center(child: Icon(Icons.movie_outlined, size: 40, color: muted)),
+  final empty = Builder(
+    builder: (context) {
+      final colors = Theme.of(context).colorScheme;
+      return ColoredBox(
+        color: colors.surfaceContainerLow,
+        child: Center(
+          child: Icon(
+            Icons.movie_outlined,
+            size: 40,
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+      );
+    },
   );
   Widget load(int index) => index >= candidates.length
       ? empty
@@ -437,7 +477,7 @@ class LoadView extends StatelessWidget {
             children: [
               Text('${s.error}', textAlign: TextAlign.center),
               if (retry != null)
-                labelButton('Повторить', retry, autofocus: true),
+                labelButton('Повторить', retry, autofocus: true, primary: true),
             ],
           ),
         );
@@ -895,7 +935,12 @@ class TvEmptyState extends StatelessWidget {
           ],
           if (onAction != null) ...[
             const SizedBox(height: 24),
-            labelButton(actionLabel!, onAction, autofocus: autofocus),
+            labelButton(
+              actionLabel!,
+              onAction,
+              autofocus: autofocus,
+              primary: true,
+            ),
           ],
         ],
       ),
@@ -955,7 +1000,7 @@ class _TvScrollPaneState extends State<TvScrollPane> {
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
             border: Border.all(
-              color: focused ? colors.primary : Colors.transparent,
+              color: focused ? mjFocusColor(colors) : Colors.transparent,
               width: 2,
             ),
             borderRadius: BorderRadius.circular(12),

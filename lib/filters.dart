@@ -147,16 +147,21 @@ class _FiltersState extends State<FiltersDialog> {
             ),
           ),
           actions: [
-            labelButton('Готово', () {
-              setState(() {
-                if (selected.isEmpty) {
-                  filters.remove(key);
-                } else {
-                  filters[key] = selected.toList();
-                }
-              });
-              Navigator.pop(d);
-            }, icon: Icons.check_rounded),
+            labelButton(
+              'Готово',
+              () {
+                setState(() {
+                  if (selected.isEmpty) {
+                    filters.remove(key);
+                  } else {
+                    filters[key] = selected.toList();
+                  }
+                });
+                Navigator.pop(d);
+              },
+              primary: true,
+              icon: Icons.check_rounded,
+            ),
           ],
         ),
       ),
@@ -358,7 +363,7 @@ class _FiltersState extends State<FiltersDialog> {
         () => Navigator.pop(context, <String, dynamic>{}),
       ),
       labelButton('Отмена', () => Navigator.pop(context)),
-      labelButton('Применить', apply, icon: Icons.check_rounded),
+      labelButton('Применить', apply, primary: true, icon: Icons.check_rounded),
     ],
   );
 }

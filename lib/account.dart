@@ -62,6 +62,7 @@ class _ProfileState extends State<ProfileScreen> {
             labelButton(
               'Сохранить',
               () => Navigator.pop(d, Map<String, dynamic>.from(draft)),
+              primary: true,
               icon: Icons.check_rounded,
             ),
           ],

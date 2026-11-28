@@ -1,5 +1,6 @@
 package dev.independent.animetka_tv
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.PendingIntent
 import android.content.Context
@@ -7,13 +8,19 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.graphics.drawable.Animatable
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowManager
+import android.view.animation.AccelerateInterpolator
+import android.widget.FrameLayout
+import android.widget.ImageView
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -26,6 +33,68 @@ class MainActivity : FlutterActivity() {
     private var updateResult: MethodChannel.Result? = null
     private var updateFile: File? = null
     @Volatile private var cancelDownload = false
+
+    private companion object {
+        var processHasActivity = false
+    }
+
+    private var startupCover: ImageView? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val cold = !processHasActivity && savedInstanceState == null
+        processHasActivity = true
+        super.onCreate(savedInstanceState)
+        if (!cold || !startupAnimationsEnabled()) return
+
+        if (Build.VERSION.SDK_INT >= 31) {
+            splashScreen.setOnExitAnimationListener { systemSplash ->
+                showStartupCover()
+                systemSplash.remove()
+                revealFlutter()
+            }
+        } else {
+            showStartupCover()
+        }
+    }
+
+    private fun startupAnimationsEnabled(): Boolean =
+        if (Build.VERSION.SDK_INT >= 26) ValueAnimator.areAnimatorsEnabled()
+        else Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+
+    private fun showStartupCover() {
+        val cover = ImageView(this).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setBackgroundColor(getColor(R.color.launch_background_color))
+            setImageResource(R.drawable.mjanime_splash_motion)
+            scaleType = ImageView.ScaleType.CENTER
+        }
+        startupCover = cover
+        findViewById<FrameLayout>(android.R.id.content).addView(
+            cover,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            ),
+        )
+    }
+
+    override fun onFlutterUiDisplayed() {
+        super.onFlutterUiDisplayed()
+        if (Build.VERSION.SDK_INT < 31) revealFlutter()
+    }
+
+    private fun revealFlutter() {
+        val cover = startupCover ?: return
+        startupCover = null
+        // A Flutter SurfaceView can defer Android drawing until this point.
+        (cover.drawable as? Animatable)?.start()
+        cover.animate()
+            .alpha(0f)
+            .setDuration(460)
+            .setInterpolator(AccelerateInterpolator())
+            .withEndAction { (cover.parent as? FrameLayout)?.removeView(cover) }
+            .start()
+    }
 
     // Deliver exactly one route-pop for the full remote Back key pair.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

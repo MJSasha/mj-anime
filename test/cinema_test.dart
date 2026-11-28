@@ -484,6 +484,20 @@ void main() {
       );
       await mount(t, TvApp(session: session));
       await shot(t, '01-home');
+      final homeAction = find.ancestor(
+        of: find.text('Открыть тайтл'),
+        matching: find.byType(TvButton),
+      );
+      expect(t.widget<TvButton>(homeAction).primary, isTrue);
+      final rail = find
+          .descendant(
+            of: find.byTooltip('Главная'),
+            matching: find.byType(InkWell),
+          )
+          .first;
+      Focus.of(t.element(rail)).requestFocus();
+      await settle(t);
+      await shot(t, '08-home-rail-focus');
       await t.tap(find.byTooltip('Продолжить'));
       await settle(t);
       await shot(t, '02-history');
@@ -561,6 +575,7 @@ void main() {
       await shot(t, '06-search');
       await t.tap(find.byTooltip('Настройки'));
       await settle(t);
+      await shot(t, '09-settings');
       await t.scrollUntilVisible(find.text('Сменить тему'), 250);
       await settle(t);
       await t.ensureVisible(find.text('Сменить тему'));

@@ -668,10 +668,9 @@ void main() {
             )
             .first,
       );
-      expect(
-        ((box.decoration! as BoxDecoration).border! as Border).top.color,
-        accent,
-      );
+      final decoration = box.decoration! as BoxDecoration;
+      expect(decoration.gradient, primaryGradient);
+      expect(decoration.boxShadow!.single.color, darkFocus);
       await press(tester, LogicalKeyboardKey.select);
       expect(video.positions[0], const Duration(seconds: 110));
       expect(video.playing[0], false);
@@ -1314,10 +1313,9 @@ void main() {
             )
             .first,
       );
-      expect(
-        ((box.decoration! as BoxDecoration).border! as Border).top.color,
-        accent,
-      );
+      final decoration = box.decoration! as BoxDecoration;
+      expect(decoration.gradient, primaryGradient);
+      expect(decoration.boxShadow!.single.color, darkFocus);
       await press(tester, LogicalKeyboardKey.select);
       expect(video.positions[0], const Duration(seconds: 110));
       expect(video.playing[0], true);

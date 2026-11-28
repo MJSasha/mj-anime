@@ -154,7 +154,7 @@ class TvSeekBarState extends State<TvSeekBar> {
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: focused ? accent : Colors.transparent,
+                  color: focused ? darkFocus : Colors.transparent,
                   width: 2,
                 ),
               ),
@@ -352,7 +352,7 @@ class TvPlaybackControlsState extends State<TvPlaybackControls> {
         child: TvButton(
           focusNode: nodes[index],
           onPressed: callback,
-          primary: primary && nodes[index].hasFocus,
+          primary: primary,
           subtle: true,
           borderRadius: BorderRadius.circular(28),
           padding: const EdgeInsets.all(12),
@@ -414,7 +414,7 @@ class TvPlaybackControlsState extends State<TvPlaybackControls> {
                     'MJAnime',
                     style: TextStyle(
                       fontSize: 16,
-                      color: Color(0xffabb5c5),
+                      color: muted,
                       letterSpacing: -.5,
                     ),
                   ),
@@ -430,7 +430,7 @@ class TvPlaybackControlsState extends State<TvPlaybackControls> {
                     fontSize: 28,
                     height: 1.15,
                     fontWeight: FontWeight.w500,
-                    color: Colors.white,
+                    color: darkInk,
                   ),
                 ),
                 const SizedBox(height: 9),
@@ -438,10 +438,7 @@ class TvPlaybackControlsState extends State<TvPlaybackControls> {
                   children: [
                     Text(
                       'Серия ${widget.episode} из ${widget.count}',
-                      style: const TextStyle(
-                        fontSize: 17,
-                        color: Color(0xffd0dae6),
-                      ),
+                      style: const TextStyle(fontSize: 17, color: muted),
                     ),
                     const SizedBox(width: 14),
                     const Text('•', style: TextStyle(color: muted)),
@@ -640,9 +637,9 @@ class TvEpisodePrompt extends StatelessWidget {
       width: nextEpisode == null ? 355 : 420,
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xf20c0e15),
+        color: surface.withValues(alpha: .95),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xff303744)),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -657,7 +654,7 @@ class TvEpisodePrompt extends StatelessWidget {
             Text(
               'Серия $nextEpisode',
               style: const TextStyle(
-                color: Colors.white,
+                color: darkInk,
                 fontSize: 24,
                 fontWeight: FontWeight.w500,
               ),
@@ -690,7 +687,7 @@ class TvEpisodePrompt extends StatelessWidget {
                 child: TvButton(
                   focusNode: actionFocus,
                   onPressed: onAction,
-                  selected: true,
+                  primary: true,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 13,

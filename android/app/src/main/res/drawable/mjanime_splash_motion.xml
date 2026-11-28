@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/mjanime_splash_mark">
+    <target android:name="back" android:animation="@animator/splash_back"/>
+    <target android:name="middle" android:animation="@animator/splash_middle"/>
+    <target android:name="front" android:animation="@animator/splash_front"/>
+    <target android:name="sheen" android:animation="@animator/splash_sheen"/>
+</animated-vector>

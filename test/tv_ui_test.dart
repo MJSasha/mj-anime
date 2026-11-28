@@ -357,80 +357,89 @@ void main() {
     await tester.pump();
     expect(panel, 1);
   });
-  test('MJAnime uses the MJReader semantic colors and shared type', () {
+  test('MJAnime uses the graphite palettes and shared type', () {
     final dark = mjTheme(), light = mjTheme(light: true);
-    expect(dark.colorScheme.primary.toARGB32(), 0xffc7ff68);
-    expect(dark.scaffoldBackgroundColor.toARGB32(), 0xff0c0e15);
-    expect(dark.colorScheme.surfaceContainerLow.toARGB32(), 0xff191e29);
-    expect(light.colorScheme.primary.toARGB32(), 0xff345a05);
-    expect(light.scaffoldBackgroundColor.toARGB32(), 0xfffafaf7);
+    expect(dark.colorScheme.primary, const Color(0xffffc46a));
+    expect(dark.scaffoldBackgroundColor, const Color(0xff151622));
+    expect(dark.colorScheme.surfaceContainerLow, const Color(0xff222331));
+    expect(dark.colorScheme.onSurface, const Color(0xfff5f2f0));
+    expect(dark.colorScheme.onSurfaceVariant, const Color(0xffb8b5c1));
+    expect(mjFocusColor(dark.colorScheme), const Color(0xffffd47a));
+    expect(light.scaffoldBackgroundColor, const Color(0xfffaf7f4));
+    expect(light.colorScheme.surfaceContainerLow, const Color(0xfff0eae7));
+    expect(light.colorScheme.onSurface, const Color(0xff241c20));
+    expect(light.colorScheme.onSurfaceVariant, const Color(0xff5d5256));
+    expect(mjFocusColor(light.colorScheme), const Color(0xff8d4920));
     expect(dark.textTheme.bodyMedium!.fontFamily, 'MJSans');
   });
-  testWidgets('MJAnime TV banner has the launcher dimensions and brand', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(320, 180);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await fonts(tester);
-    await tester.pumpWidget(
+
+  testWidgets('Primary actions keep the gradient when focus moves', (t) async {
+    await t.pumpWidget(
       MaterialApp(
-        debugShowCheckedModeBanner: false,
         theme: mjTheme(),
-        home: RepaintBoundary(
-          key: const ValueKey('capture'),
-          child: Scaffold(
-            body: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.play_circle_outline_rounded,
-                    size: 52,
-                    color: accent,
-                  ),
-                  const SizedBox(width: 18),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'MJ / ANIME',
-                          style: TextStyle(
-                            fontSize: 11,
-                            letterSpacing: 2,
-                            color: accent,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        const Text(
-                          'MJAnime',
-                          style: TextStyle(
-                            fontSize: 30,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Аниме на большом экране',
-                          style: TextStyle(fontSize: 11, color: muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+        home: Scaffold(
+          body: Row(
+            children: [
+              labelButton(
+                'Смотреть',
+                () {},
+                primary: true,
+                autofocus: true,
+                icon: Icons.play_arrow_rounded,
               ),
-            ),
+              labelButton('Серии', () {}, selected: true),
+            ],
           ),
         ),
       ),
     );
-    await settle(tester);
-    expect(tester.takeException(), isNull);
-    expect(find.text('MJAnime'), findsOneWidget);
-    await capture(tester, 'mjanime-tv-banner');
+    BoxDecoration decoration(String label) =>
+        t
+                .widget<AnimatedContainer>(
+                  find.descendant(
+                    of: find.ancestor(
+                      of: find.text(label),
+                      matching: find.byType(TvButton),
+                    ),
+                    matching: find.byType(AnimatedContainer),
+                  ),
+                )
+                .decoration!
+            as BoxDecoration;
+
+    await t.pumpAndSettle();
+    final primary = decoration('Смотреть');
+    final gradient = primary.gradient! as LinearGradient;
+    expect(gradient.colors, const [Color(0xffffbe55), Color(0xffff7768)]);
+    expect(gradient.begin, Alignment.centerLeft);
+    expect(gradient.end, Alignment.centerRight);
+    expect(primary.boxShadow!.single.color, darkFocus);
+    expect(
+      DefaultTextStyle.of(t.element(find.text('Смотреть'))).style.color,
+      actionInk,
+    );
+    expect(
+      IconTheme.of(t.element(find.byIcon(Icons.play_arrow_rounded))).color,
+      actionInk,
+    );
+
+    final selected = decoration('Серии');
+    expect((selected.border! as Border).top.color, Colors.transparent);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.pumpAndSettle();
+    expect(decoration('Смотреть').gradient, gradient);
+    expect(decoration('Смотреть').boxShadow, isNull);
+    expect(decoration('Серии').color, selected.color);
+    expect((decoration('Серии').border! as Border).top.color, darkFocus);
+  });
+
+  test('The TV launcher banner is a 320 × 180 PNG', () async {
+    final png = File('android/app/src/main/res/drawable/tv_banner.png');
+    final codec = await ui.instantiateImageCodec(png.readAsBytesSync());
+    final image = (await codec.getNextFrame()).image;
+    expect(image.width, 320);
+    expect(image.height, 180);
+    image.dispose();
+    codec.dispose();
   });
 }

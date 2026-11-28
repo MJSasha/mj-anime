@@ -425,7 +425,7 @@ class _ShellState extends State<Shell> {
             children: [
               const Text('Мои списки', style: TextStyle(fontSize: 24)),
               const Spacer(),
-              labelButton('Создать список', createFolder),
+              labelButton('Создать список', createFolder, primary: true),
             ],
           ),
         if (section != 0) const SizedBox(height: 12),
@@ -643,30 +643,28 @@ class _ShellState extends State<Shell> {
     }
   }
 
-  Widget titleMetadata(Json anime) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(
-        '${anime['year'] ?? '—'} · ${anime['episodes_total'] ?? '—'} серий · ',
-        style: TextStyle(
-          fontSize: 17,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
+  Widget titleMetadata(Json anime, {bool onArtwork = false}) {
+    final colors = Theme.of(context).colorScheme;
+    final textColor = onArtwork ? muted : colors.onSurfaceVariant;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '${anime['year'] ?? '—'} · ${anime['episodes_total'] ?? '—'} серий · ',
+          style: TextStyle(fontSize: 17, color: textColor),
         ),
-      ),
-      Icon(
-        Icons.star_rounded,
-        size: 18,
-        color: Theme.of(context).colorScheme.primary,
-      ),
-      Text(
-        ' ${anime['shikimori_rating'] ?? '—'}',
-        style: TextStyle(
-          fontSize: 17,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        Icon(
+          Icons.star_rounded,
+          size: 18,
+          color: onArtwork ? accent : colors.primary,
         ),
-      ),
-    ],
-  );
+        Text(
+          ' ${anime['shikimori_rating'] ?? '—'}',
+          style: TextStyle(fontSize: 17, color: textColor),
+        ),
+      ],
+    );
+  }
 
   Widget home(List<Json> items) {
     final selected = focusedTitle;
@@ -692,25 +690,6 @@ class _ShellState extends State<Shell> {
             fit: StackFit.expand,
             children: [
               photo(artwork.firstOrNull ?? '', fallbacks: artwork.skip(1)),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: 80,
-                child: DecoratedBox(
-                  key: const ValueKey('hero-bottom-blend'),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        colors.surface.withValues(alpha: 0),
-                        colors.surface,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
               ClipRect(
                 child: Transform.scale(
                   scaleX: 1.7,
@@ -721,8 +700,8 @@ class _ShellState extends State<Shell> {
                         center: const Alignment(-.85, 1.3),
                         radius: 1.15,
                         colors: [
-                          colors.surface.withValues(alpha: .98),
-                          colors.surface.withValues(alpha: .85),
+                          darkBg.withValues(alpha: .98),
+                          darkBg.withValues(alpha: .85),
                           Colors.transparent,
                           Colors.transparent,
                         ],
@@ -732,12 +711,39 @@ class _ShellState extends State<Shell> {
                   ),
                 ),
               ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 60,
+                child: DecoratedBox(
+                  key: const ValueKey('hero-bottom-blend'),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        colors.surface.withValues(alpha: 0),
+                        colors.surface.withValues(alpha: .18),
+                        colors.surface.withValues(alpha: .75),
+                        colors.surface,
+                      ],
+                      stops: const [0, .34, .7, 1],
+                    ),
+                  ),
+                ),
+              ),
               const Positioned(
                 top: 26,
                 left: 28,
                 child: Text(
                   'Главная',
-                  style: TextStyle(fontSize: 32, fontWeight: FontWeight.w500),
+                  style: TextStyle(
+                    color: darkInk,
+                    fontSize: 32,
+                    fontWeight: FontWeight.w500,
+                    shadows: [Shadow(color: Colors.black87, blurRadius: 8)],
+                  ),
                 ),
               ),
               Positioned(
@@ -754,6 +760,7 @@ class _ShellState extends State<Shell> {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
+                          color: darkInk,
                           fontSize: 48,
                           height: 1.08,
                           fontWeight: FontWeight.w500,
@@ -761,11 +768,12 @@ class _ShellState extends State<Shell> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    titleMetadata(featured),
+                    titleMetadata(featured, onArtwork: true),
                     const SizedBox(height: 20),
                     labelButton(
                       'Открыть тайтл',
                       () => open(featured),
+                      primary: true,
                       icon: Icons.play_arrow_rounded,
                       autofocus: true,
                     ),
@@ -934,7 +942,7 @@ class _ShellState extends State<Shell> {
               ),
             ),
             const SizedBox(width: 10),
-            labelButton('Найти', () => performSearch()),
+            labelButton('Найти', () => performSearch(), primary: true),
             const SizedBox(width: 8),
             labelButton('Клавиатура', keyboard),
             const SizedBox(width: 8),

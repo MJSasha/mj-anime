@@ -2,8 +2,8 @@
 
 <p align="center">
   <a href="https://github.com/MJSasha/mj-anime/actions/workflows/ci.yml"><img src="https://github.com/MJSasha/mj-anime/actions/workflows/ci.yml/badge.svg" alt="Checks"></a>
-  <a href="https://github.com/MJSasha/mj-anime/releases/latest"><img src="https://img.shields.io/github/v/release/MJSasha/mj-anime?label=APK&amp;color=c7ff68" alt="Latest APK"></a>
-  <img src="https://img.shields.io/badge/Android_TV-7.0%2B-c7ff68?logo=android&amp;logoColor=c7ff68" alt="Android TV 7.0+">
+  <a href="https://github.com/MJSasha/mj-anime/releases/latest"><img src="https://img.shields.io/github/v/release/MJSasha/mj-anime?label=APK&amp;color=ffc46a" alt="Latest APK"></a>
+  <img src="https://img.shields.io/badge/Android_TV-7.0%2B-ffc46a?logo=android&amp;logoColor=ffc46a" alt="Android TV 7.0+">
   <img src="https://img.shields.io/badge/Flutter-3.50.0-8bd9ff?logo=flutter" alt="Flutter 3.50.0">
 </p>
 

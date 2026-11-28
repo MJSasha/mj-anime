@@ -218,7 +218,9 @@ class _LoginState extends State<LoginScreen> {
                 decoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.surfaceContainerLow,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xff303744)),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
                 ),
                 child: busy
                     ? const SizedBox(
@@ -232,7 +234,12 @@ class _LoginState extends State<LoginScreen> {
                             'Войдите по фразе, сохранённой при регистрации',
                           ),
                           const SizedBox(height: 20),
-                          labelButton('Ввести фразу', phrase, autofocus: true),
+                          labelButton(
+                            'Ввести фразу',
+                            phrase,
+                            autofocus: true,
+                            primary: true,
+                          ),
                         ],
                       )
                     : Row(

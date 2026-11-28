@@ -256,11 +256,16 @@ class _UpdateDialogState extends State<UpdateDialog> {
             focusNode: closeFocus,
             autofocus: true,
           ),
-          labelButton('Проверить', busy ? null : () => perform(false)),
+          labelButton(
+            'Проверить',
+            busy ? null : () => perform(false),
+            primary: release == null,
+          ),
           if (release != null)
             labelButton(
               'Скачать и установить',
               busy ? null : () => perform(true),
+              primary: true,
               icon: Icons.system_update_outlined,
             ),
         ],
