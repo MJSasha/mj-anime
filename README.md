@@ -1,62 +1,42 @@
 # MJAnime
 
-<p align="center"><img src="docs/images/banner.svg" alt="MJAnime — Аниме на большом экране" width="100%"></p>
+<p align="center"><img src="docs/images/banner.svg" width="100%" alt="MJAnime — Аниме на большом экране"></p>
 
 <p align="center">
-  <a href="https://github.com/MJSasha/mj-anime/releases/latest"><img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-APK-FFBE55?style=for-the-badge&amp;logo=android&amp;logoColor=161622" alt="Скачать APK с GitHub Releases"></a>
+  <a href="https://github.com/MJSasha/mj-anime/releases/latest"><img src="https://img.shields.io/badge/%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C-APK-FFBE55?style=for-the-badge&amp;logo=android&amp;logoColor=161622" alt="Скачать APK"></a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/github/v/release/MJSasha/mj-anime?label=%D0%92%D0%B5%D1%80%D1%81%D0%B8%D1%8F&amp;color=303344" alt="Версия последнего стабильного релиза">
-  <img src="https://img.shields.io/badge/Android_TV_7.0%2B-FF7768" alt="Android TV 7.0+">
+  <img src="https://img.shields.io/badge/Android_TV_7.0%2B-393B48" alt="Android TV 7.0+">
   <a href="https://github.com/MJSasha/mj-anime/actions/workflows/ci.yml"><img src="https://github.com/MJSasha/mj-anime/actions/workflows/ci.yml/badge.svg" alt="Статус проверок"></a>
 </p>
 
 <p align="center">
-  <a href="#как-выглядит">Скриншоты</a> · <a href="#возможности">Возможности</a> · <a href="#установка-и-обновления">Установка</a> · <a href="#сборка">Сборка</a> · <a href="docs/TESTING.md">Документация</a>
+  <a href="#возможности">Возможности</a> · <a href="#как-выглядит">Скриншоты</a> · <a href="#установка-и-обновления">Установка</a> · <a href="docs/TESTING.md">Документация</a>
 </p>
 
 Аниме на Android TV с управлением пультом и продолжением просмотра.
 
-| Главное | Что можно делать |
-| --- | --- |
-| **Каталог** | Поиск, карусели, связанные сезоны и выбор озвучки. |
-| **Продолжение** | История и переход к нужной серии со страницы тайтла. |
-| **Плеер** | Перемотка пультом, пропуск опенингов и обработка Anime4K. |
+## Возможности
+
+- Каталог, связанные сезоны и выбор озвучки.
+- История и продолжение с нужной серии.
+- Плеер с перемоткой пультом и обработкой Anime4K.
 
 ## Как выглядит
 
-<img src="docs/images/01-home.png" width="100%" alt="Главная MJAnime: светлый фоновый баннер и карусель продолжения">
-
 <table>
-<tr><td align="center"><b>История</b></td><td align="center"><b>Серии и сезоны</b></td></tr>
-<tr><td><img src="docs/images/02-history.png" alt="История с прогрессом"></td><td><img src="docs/images/03-episodes.png" alt="Номера серий и продолжение"></td></tr>
+  <tr>
+    <th width="50%" align="center">Главная на Android TV</th>
+    <th width="50%" align="center">Страница тайтла и серии</th>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/images/showcase-1.png"><img src="docs/images/showcase-1.png" width="100%" alt="MJAnime: Главная на Android TV"></a></td>
+    <td align="center"><a href="docs/images/showcase-2.png"><img src="docs/images/showcase-2.png" width="100%" alt="MJAnime: Страница тайтла и серии"></a></td>
+  </tr>
 </table>
 
-<details><summary><b>Поиск и светлая тема</b></summary>
-<table><tr><td><img src="docs/images/06-search.png" alt="Результаты поиска"></td><td><img src="docs/images/07-home-light.png" alt="Светлая тема"></td></tr></table>
-</details>
-
-Рендеры настоящих Flutter-экранов с локальными демонстрационными данными. В установленном приложении поиск открывает системную клавиатуру Android TV.
-
-## Возможности
-
-<details>
-<summary><b>Полный список</b></summary>
-
-| Область | Что умеет |
-| --- | --- |
-| **Каталог** | Главная с баннером, карусели, поиск, фильтры, рекомендации |
-| **Аниме** | Номера серий, выбор озвучки, связанные сезоны, информация, кадры и персонажи |
-| **История** | Недавно открытые тайтлы, продолжение со страницы аниме, удаление через долгое OK |
-| **Плеер** | HLS/MP4, перемотка пультом, качество, скорость, пропуск опенингов, следующая серия |
-| **Изображение** | Off, Light, Anime4K CNN S/M; выбор в плеере, сохранение позиции при переключении |
-| **Оформление** | Тёмная и светлая темы, заметный фокус, меню без лишних подписей |
-| **Обновления** | GitHub Releases, фоновая проверка раз в сутки, загрузка и системная установка |
-
-Обработка изображения выключена по умолчанию. Производительность CNN зависит от GPU устройства; проверка эмулятором не доказывает плавность на конкретном проекторе.
-
-</details>
+<sub>Рендеры интерфейса MJAnime 1.8.2 с демонстрационными данными из Flutter-теста.</sub>
 
 ## Установка и обновления
 
@@ -92,6 +72,23 @@ Push и PR запускают Checks. Тег `v<версия>` запускае�
 
 Ключи подписи, токены, аккаунты, APK и кеши не хранятся в Git.
 
+<details>
+<summary><b>Подробности о возможностях</b></summary>
+
+| Область | Что умеет |
+| --- | --- |
+| **Каталог** | Главная с баннером, карусели, поиск, фильтры, рекомендации |
+| **Аниме** | Номера серий, выбор озвучки, связанные сезоны, информация, кадры и персонажи |
+| **История** | Недавно открытые тайтлы, продолжение со страницы аниме, удаление через долгое OK |
+| **Плеер** | HLS/MP4, перемотка пультом, качество, скорость, пропуск опенингов, следующая серия |
+| **Изображение** | Off, Light, Anime4K CNN S/M; выбор в плеере, сохранение позиции при переключении |
+| **Оформление** | Тёмная и светлая темы, заметный фокус, меню без лишних подписей |
+| **Обновления** | GitHub Releases, фоновая проверка раз в сутки, загрузка и системная установка |
+
+Обработка изображения выключена по умолчанию. Производительность CNN зависит от GPU устройства; проверка эмулятором не доказывает плавность на конкретном проекторе.
+
+</details>
+
 ## Семейство MJ
 
-<a href="https://github.com/MJSasha/mj-watch">MJWatch</a> · <a href="https://github.com/MJSasha/mj-reader">MJReader</a>
+[MJWatch](https://github.com/MJSasha/mj-watch) · [MJReader](https://github.com/MJSasha/mj-reader)
