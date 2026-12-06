@@ -256,7 +256,11 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> open({bool resume = false, int? position, bool? paused}) async {
+  Future<void> open({
+    bool resume = false,
+    Duration? position,
+    bool? paused,
+  }) async {
     final seq = ++epoch;
     final old = controller;
     controller = null;
@@ -337,8 +341,10 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
       controller = c;
       segments = episodeSegments(ep, c.value.duration.inMilliseconds);
       c.addListener(tick);
-      int start = position ?? (resume ? widget.startPosition : null) ?? 0;
-      if (resume && (widget.session.prefs.getBool('resume') ?? true)) {
+      int start = (resume ? widget.startPosition : null) ?? 0;
+      if (position == null &&
+          resume &&
+          (widget.session.prefs.getBool('resume') ?? true)) {
         final h = widget.session.localHistory
             .where(
               (h) =>
@@ -350,8 +356,13 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
           start = number(h['timestamp']);
         }
       }
-      if (start > 0 && start < c.value.duration.inSeconds - 10) {
-        await c.seekTo(Duration(seconds: start));
+      final target =
+          position ??
+          (start < c.value.duration.inSeconds - 10
+              ? Duration(seconds: start)
+              : Duration.zero);
+      if (target > Duration.zero && target < c.value.duration) {
+        await c.seekTo(target);
       }
       await c.setPlaybackSpeed(speed);
       if (paused != null) {
@@ -407,18 +418,16 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
   }
 
   Future<void> recoverUpscale({
-    int? position,
+    Duration? position,
     bool? paused,
     bool resume = false,
   }) async {
     if (!mounted || recoveringUpscale || upscaleMode == 'off') return;
     recoveringUpscale = true;
+    final reason = VideoUpscale.failure.value;
     final failed = controller?.value.hasError ?? false;
     final start =
-        position ??
-        (failed
-            ? goodVideoPosition.inSeconds
-            : controller?.value.position.inSeconds);
+        position ?? (failed ? goodVideoPosition : controller?.value.position);
     final wasPaused = failed
         ? !goodVideoPlaying
         : paused ?? (controller == null ? null : !controller!.value.isPlaying);
@@ -431,7 +440,7 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
       await open(position: start, paused: wasPaused, resume: resume);
       if (!mounted) return;
       VideoUpscale.status.value =
-          'Без обработки: не удалось вывести видео с апскейлером';
+          reason ?? 'Без обработки: не удалось вывести видео с апскейлером';
       errorMessage(context, 'Апскейлер отключён: возвращено обычное видео.');
     } finally {
       recoveringUpscale = false;
@@ -596,7 +605,7 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
       final q = state['quality']?.toString();
       if (q != null && q.isNotEmpty && q != quality) {
         quality = q;
-        await open(position: controller?.value.position.inSeconds);
+        await open(position: controller?.value.position);
       }
       final c = controller;
       if (c == null || !c.value.isInitialized) return;
@@ -657,7 +666,7 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
   Future<void> changeUpscale(String mode) async {
     if (mode == upscaleMode) return;
     final c = controller;
-    final position = c?.value.position.inSeconds ?? 0;
+    final position = c?.value.position;
     final paused = c?.value.isPlaying == false;
     await save();
     if (!mounted) return;
@@ -678,7 +687,7 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
 
   Future<void> changeTranslation(int id) async {
     await save();
-    final position = controller?.value.position.inSeconds ?? 0;
+    final position = controller?.value.position;
     try {
       final p = await widget.session.api.playlist(animeId(widget.anime), id);
       if (!mounted) return;
@@ -878,9 +887,8 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
                                 child: TvButton(
                                   focusNode: recoveryFocus,
                                   primary: true,
-                                  onPressed: () => open(
-                                    position: c?.value.position.inSeconds,
-                                  ),
+                                  onPressed: () =>
+                                      open(position: c?.value.position),
                                   child: const Text(
                                     'Повторить',
                                     style: TextStyle(fontSize: 20),
@@ -1325,10 +1333,8 @@ class _PlayerState extends State<PlayerScreen> with WidgetsBindingObserver {
                                               quality = '${v['quality']}';
                                               Navigator.pop(d);
                                               open(
-                                                position: controller
-                                                    ?.value
-                                                    .position
-                                                    .inSeconds,
+                                                position:
+                                                    controller?.value.position,
                                               );
                                             },
                                             selected: quality == v['quality'],

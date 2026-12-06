@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
+from xml.etree import ElementTree
 
 PACKAGE = 'dev.independent.animetka_tv'
 MODES = {'off': '', 'light': 'Лёгкий', 'cnn_s': 'Anime4K CNN S', 'cnn_m': 'Anime4K CNN M'}
@@ -63,6 +64,23 @@ def main():
             (args.out / name).write_bytes(raw)
         return np.asarray(Image.open(io.BytesIO(raw))).astype(float)
 
+    def start_button():
+        raw = adb('exec-out', 'uiautomator', 'dump', '/proc/self/fd/1')
+        start = raw.find(b'<hierarchy')
+        end = raw.find(b'</hierarchy>', start)
+        if start < 0 or end < 0:
+            return None
+        root = ElementTree.fromstring(raw[start:end + len(b'</hierarchy>')])
+        for node in root.iter('node'):
+            if node.get('package') != PACKAGE or node.get('content-desc') != 'Начать проверку':
+                continue
+            bounds = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.get('bounds', ''))
+            if bounds:
+                left, top, right, bottom = map(int, bounds.groups())
+                if left < right and top < bottom:
+                    return (left + right) // 2, (top + bottom) // 2
+        return None
+
     adb('install', '-r', str(args.apk.resolve()))
     try:
         for mode, actual in MODES.items():
@@ -72,13 +90,13 @@ def main():
                 '-a', f'{PACKAGE}.VIDEO_CHECK', '--es', 'mode', mode)
             deadline = time.monotonic() + 25
             while time.monotonic() < deadline:
-                button = frame()[590:680, 495:860, :3]
-                if ((button[:, :, 1] > 200) & (button[:, :, 0] > 150) & (button[:, :, 2] < 170)).sum() > 5000:
+                button = start_button()
+                if button is not None:
                     break
                 time.sleep(.25)
             else:
                 raise RuntimeError('Local diagnostic home did not appear; refusing blind input.')
-            adb('shell', 'input', 'tap', '680', '630')
+            adb('shell', 'input', 'tap', *(str(point) for point in button))
             # Let controls hide; compare two real rendered frames, not initialization alone.
             time.sleep(8)
             frames = [frame(f'{mode}-a.png')]

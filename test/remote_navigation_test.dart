@@ -1206,11 +1206,14 @@ void main() {
     await cleanup(tester);
   });
 
-  Future<void> reportUpscaleFailure(WidgetTester tester) async {
+  Future<void> reportUpscaleFailure(
+    WidgetTester tester, [
+    String message = 'No processed video frame',
+  ]) async {
     await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
       VideoUpscale.channel.name,
       const StandardMethodCodec().encodeMethodCall(
-        const MethodCall('failure', 'No processed video frame'),
+        MethodCall('failure', message),
       ),
       (_) {},
     );
@@ -1263,6 +1266,27 @@ void main() {
       expect(video.playing[id], false);
       await reportUpscaleFailure(tester);
       expect(video.sources.length, 2);
+      await cleanup(tester);
+    },
+  );
+
+  testWidgets(
+    'Frame drop fallback resumes the same source at the exact position near the end',
+    (tester) async {
+      await session.prefs.setString(upscalePreference, 'cnn_s');
+      await session.prefs.setBool('autoNextEpisode', false);
+      await launchPlayer(tester, index: 3);
+      const nearEnd = Duration(minutes: 23, seconds: 54, milliseconds: 500);
+      video.positions[0] = nearEnd;
+      await tester.pump(const Duration(milliseconds: 250));
+      await settle(tester);
+
+      const reason = 'С обработкой пропускаются кадры.';
+      await reportUpscaleFailure(tester, reason);
+      expect(video.sources, [video.sources.first, video.sources.first]);
+      expect(video.positions[1], nearEnd);
+      expect(video.playing[1], true);
+      expect(VideoUpscale.status.value, reason);
       await cleanup(tester);
     },
   );

@@ -16,10 +16,12 @@ import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackParameters;
+import androidx.media3.common.Player;
 import androidx.media3.common.TrackGroup;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.Tracks;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.exoplayer.DecoderCounters;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import io.flutter.view.TextureRegistry.SurfaceProducer;
@@ -41,6 +43,11 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
   private Runnable upscaleTimeout;
   private boolean upscaleFirstFrame;
   private boolean upscaleFailureSent;
+  private static final long UPSCALE_SAMPLE_MS = 3000;
+  private final Runnable upscaleSample = this::sampleUpscaleDrops;
+  @Nullable private DecoderCounters sampledCounters;
+  private int sampledDropped, sampledRendered;
+  private boolean previousWindowDroppedFrames;
   private java.util.function.Consumer<String> upscaleFailure = message -> {};
   protected int upscaleWidth = 1920, upscaleHeight = 1080;
   @Nullable private DisposeHandler disposeHandler;
@@ -105,11 +112,19 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
         @Override public void onRenderedFirstFrame() {
           upscaleFirstFrame = true;
           cancelUpscaleWatchdog();
+          restartUpscaleSampling();
         }
         @Override public void onPlaybackStateChanged(int state) {
-          if (state == androidx.media3.common.Player.STATE_READY) {
-            armUpscaleWatchdog(options.upscaleFailure);
+          if (state == Player.STATE_READY) {
+            armUpscaleWatchdog();
           } else { cancelUpscaleWatchdog(); }
+        }
+        @Override public void onIsPlayingChanged(boolean isPlaying) {
+          restartUpscaleSampling();
+        }
+        @Override public void onPositionDiscontinuity(
+            Player.PositionInfo oldPosition, Player.PositionInfo newPosition, int reason) {
+          restartUpscaleSampling();
         }
       });
     }
@@ -125,23 +140,67 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
     upscaleTimeout = null;
   }
 
-  private void armUpscaleWatchdog(java.util.function.Consumer<String> failure) {
+  private void armUpscaleWatchdog() {
     if (upscaleDisposed || upscaleFirstFrame || upscaleFailureSent || upscaleTimeout != null) return;
     upscaleTimeout = () -> {
       upscaleTimeout = null;
       if (!upscaleDisposed && !upscaleFirstFrame && !upscaleFailureSent
           && exoPlayer.getPlaybackState() == androidx.media3.common.Player.STATE_READY) {
-        upscaleFailureSent = true;
-        failure.accept("Обработка не вывела первый кадр. Возвращаем обычное изображение.");
+        reportUpscaleFailure("Обработка не вывела первый кадр. Возвращаем обычное изображение.");
       }
     };
     upscaleHandler.postDelayed(upscaleTimeout, 8000);
   }
 
+  private boolean canSampleUpscale() {
+    return !upscaleDisposed && !upscaleFailureSent && upscaleFirstFrame && exoPlayer.isPlaying();
+  }
+
+  @UnstableApi
+  private void restartUpscaleSampling() {
+    upscaleHandler.removeCallbacks(upscaleSample);
+    sampledCounters = null;
+    previousWindowDroppedFrames = false;
+    if (canSampleUpscale()) sampleUpscaleDrops();
+  }
+
+  @UnstableApi
+  private void sampleUpscaleDrops() {
+    if (!canSampleUpscale()) return;
+    DecoderCounters counters = exoPlayer.getVideoDecoderCounters();
+    boolean droppingFrames = false;
+    if (counters != null) {
+      counters.ensureUpdated();
+      int totalDropped = counters.droppedBufferCount;
+      int totalRendered = counters.renderedOutputBufferCount;
+      int dropped = totalDropped - sampledDropped;
+      int rendered = totalRendered - sampledRendered;
+      // Require two bad windows so that a brief burst of late frames is tolerated.
+      droppingFrames = counters == sampledCounters && dropped >= 6 && rendered >= 0
+          && 4L * dropped >= rendered;
+      sampledDropped = totalDropped;
+      sampledRendered = totalRendered;
+    }
+    sampledCounters = counters;
+    if (droppingFrames && previousWindowDroppedFrames) {
+      reportUpscaleFailure("С обработкой пропускаются кадры. Возвращаем обычное изображение.");
+      return;
+    }
+    previousWindowDroppedFrames = droppingFrames;
+    upscaleHandler.postDelayed(upscaleSample, UPSCALE_SAMPLE_MS);
+  }
+
+  private void reportUpscaleFailure(String message) {
+    upscaleFailureSent = true;
+    upscaleFailure.accept(message);
+  }
+
+  @UnstableApi
   protected void clearUpscaleSurface() {
     upscaleSurface = null;
     upscaleFirstFrame = false;
     cancelUpscaleWatchdog();
+    restartUpscaleSampling();
   }
 
   protected void updateUpscaleSurface(androidx.media3.common.util.Size size) {
@@ -155,11 +214,12 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
     android.view.Surface surface = surfaceProducer.getSurface();
     if (surface != upscaleSurface) {
       upscaleFirstFrame = false;
+      restartUpscaleSampling();
       upscaleSurface = surface;
       exoPlayer.setVideoSurface(surface);
     }
     if (exoPlayer.getPlaybackState() == androidx.media3.common.Player.STATE_READY) {
-      armUpscaleWatchdog(upscaleFailure);
+      armUpscaleWatchdog();
     }
     for (int i = 0; i < exoPlayer.getRendererCount(); i++) {
       if (exoPlayer.getRenderer(i).getTrackType() == androidx.media3.common.C.TRACK_TYPE_VIDEO) {
@@ -534,6 +594,7 @@ public abstract class VideoPlayer implements VideoPlayerInstanceApi {
   public void dispose() {
     upscaleDisposed = true;
     cancelUpscaleWatchdog();
+    upscaleHandler.removeCallbacks(upscaleSample);
     isDisposed = true;
     mainHandler.removeCallbacksAndMessages(null);
     if (disposeHandler != null) {

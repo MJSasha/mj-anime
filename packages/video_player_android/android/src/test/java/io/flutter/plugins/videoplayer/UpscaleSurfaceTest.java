@@ -7,6 +7,7 @@ import android.view.Surface;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.Size;
+import androidx.media3.exoplayer.DecoderCounters;
 import androidx.media3.exoplayer.ExoPlayer;
 import io.flutter.plugins.videoplayer.texture.TextureVideoPlayer;
 import io.flutter.view.TextureRegistry.SurfaceProducer;
@@ -94,6 +95,54 @@ public class UpscaleSurfaceTest {
     player.updateUpscaleSurface(new Size(1440,1080));
     player.onSurfaceCleanup();
     Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9));
+    assertTrue(failures.isEmpty());
+    player.dispose();
+  }
+
+  @Test public void sustainedDroppedFramesTriggerFallbackOnlyOnce() {
+    create();
+    when(exo.isPlaying()).thenReturn(true);
+    DecoderCounters counters = new DecoderCounters();
+    when(exo.getVideoDecoderCounters()).thenReturn(counters);
+    listeners.get(0).onRenderedFirstFrame();
+
+    counters.droppedBufferCount = 15;
+    counters.renderedOutputBufferCount = 45;
+    var looper = Shadows.shadowOf(Looper.getMainLooper());
+    looper.idleFor(Duration.ofSeconds(3));
+    assertTrue(failures.isEmpty());
+
+    counters.droppedBufferCount = 30;
+    counters.renderedOutputBufferCount = 90;
+    looper.idleFor(Duration.ofSeconds(3));
+    assertEquals(1, failures.size());
+    assertTrue(failures.get(0).contains("пропускаются кадры"));
+    listeners.get(0).onRenderedFirstFrame();
+    looper.idleFor(Duration.ofSeconds(9));
+    assertEquals(1, failures.size());
+    player.dispose();
+  }
+
+  @Test public void pauseClearsPreviousWindowAndDropsWhilePaused() {
+    create();
+    when(exo.isPlaying()).thenReturn(true);
+    DecoderCounters counters = new DecoderCounters();
+    when(exo.getVideoDecoderCounters()).thenReturn(counters);
+    Player.Listener listener = listeners.get(0);
+    listener.onRenderedFirstFrame();
+    var looper = Shadows.shadowOf(Looper.getMainLooper());
+
+    counters.droppedBufferCount = 15;
+    looper.idleFor(Duration.ofSeconds(3));
+    when(exo.isPlaying()).thenReturn(false);
+    listener.onIsPlayingChanged(false);
+    counters.droppedBufferCount = 30;
+    looper.idleFor(Duration.ofSeconds(9));
+
+    when(exo.isPlaying()).thenReturn(true);
+    listener.onIsPlayingChanged(true);
+    counters.droppedBufferCount = 45;
+    looper.idleFor(Duration.ofSeconds(3));
     assertTrue(failures.isEmpty());
     player.dispose();
   }
